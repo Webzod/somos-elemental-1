@@ -1,4 +1,4 @@
-const WHATSAPP_NUMBER = "584120495905"; // Número de WhatsApp de Elemental en formato internacional sin signos ni espacios
+const WHATSAPP_NUMBER = "584120495905"; // Formato internacional sin signos ni espacios
 const products = window.AXS_PRODUCTS;
 const formatterUSD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const formatterBs = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -177,21 +177,6 @@ window.addEventListener("axs-rate-updated", (event) => {
   currentRate = event.detail.rate;
   currentRateUpdatedAt = event.detail.updatedAt;
   renderOrderSummary();
-});
-
-document.querySelector(".menu-toggle").addEventListener("click", (event) => {
-  const button = event.currentTarget;
-  const isExpanded = button.getAttribute("aria-expanded") === "true";
-  button.setAttribute("aria-expanded", String(!isExpanded));
-  button.setAttribute("aria-label", isExpanded ? "Abrir menú" : "Cerrar menú");
-  document.querySelector(".primary-nav").classList.toggle("is-open", !isExpanded);
-});
-document.querySelectorAll(".primary-nav a").forEach((link) => {
-  link.addEventListener("click", () => {
-    document.querySelector(".menu-toggle").setAttribute("aria-expanded", "false");
-    document.querySelector(".menu-toggle").setAttribute("aria-label", "Abrir menú");
-    document.querySelector(".primary-nav").classList.remove("is-open");
-  });
 });
 
 document.querySelector("[data-year]").textContent = String(new Date().getFullYear());

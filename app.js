@@ -2,12 +2,23 @@ const products = window.AXS_PRODUCTS;
 
 const formatterUSD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const formatterBs = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const state = { filter: "all", search: "", rate: null, cart: new Map() };
+const state = { filter: "all", search: "", rate: null, cart: loadCart() };
 const productGrid = document.querySelector("[data-product-grid]");
 const cartDrawer = document.querySelector("[data-cart-drawer]");
 const backdrop = document.querySelector("[data-drawer-backdrop]");
 const toast = document.querySelector("[data-toast]");
 let toastTimer;
+
+function loadCart() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("axs-time-order"));
+    return new Map((saved?.items || []).filter(([id, quantity]) =>
+      products.some((product) => product.id === id) && Number.isInteger(quantity) && quantity > 0));
+  } catch (error) {
+    console.error("No se pudo recuperar el pedido.", error);
+    return new Map();
+  }
+}
 
 function formatBs(usd) {
   if (!Number.isFinite(state.rate)) return "Bs — (tasa no disponible)";
@@ -99,7 +110,7 @@ function closeCart() {
   document.body.classList.remove("cart-open");
 }
 
-function saveOrderForContact() {
+function saveOrder() {
   try {
     if (state.cart.size) {
       sessionStorage.setItem("axs-time-order", JSON.stringify({ items: [...state.cart.entries()] }));
@@ -108,13 +119,20 @@ function saveOrderForContact() {
     }
     return true;
   } catch (error) {
-    console.error("No se pudo preparar el pedido para la página de contacto.", error);
-    showToast("No pudimos preparar el pedido. Revisa la configuración del navegador e inténtalo otra vez.");
+    console.error("No se pudo guardar el pedido.", error);
+    showToast("No pudimos guardar el pedido. Revisa la configuración del navegador.");
     return false;
   }
 }
 
+function updateCart() {
+  saveOrder();
+  renderCart();
+}
+
 document.querySelectorAll("[data-filter]").forEach((button) => {
+  const total = products.filter((p) => button.dataset.filter === "all" || p.category === button.dataset.filter).length;
+  button.querySelector("span").textContent = String(total).padStart(2, "0");
   button.addEventListener("click", () => {
     state.filter = button.dataset.filter;
     document.querySelectorAll("[data-filter]").forEach((item) => item.classList.toggle("is-active", item === button));
@@ -129,8 +147,13 @@ document.querySelector("[data-search]").addEventListener("input", (event) => {
 
 window.addEventListener("axs-rate-updated", (event) => {
   state.rate = event.detail.rate;
-  state.rateUpdatedAt = event.detail.updatedAt;
   renderProducts();
+  renderCart();
+});
+
+// Recupera el pedido al volver con el botón "atrás"
+window.addEventListener("pageshow", () => {
+  state.cart = loadCart();
   renderCart();
 });
 
@@ -139,7 +162,7 @@ productGrid.addEventListener("click", (event) => {
   if (!button) return;
   const id = button.dataset.add;
   state.cart.set(id, (state.cart.get(id) || 0) + 1);
-  renderCart();
+  updateCart();
   showToast(`${products.find((product) => product.id === id).name} agregado al pedido`);
 });
 
@@ -148,7 +171,7 @@ document.querySelector("[data-cart-items]").addEventListener("click", (event) =>
   const removeButton = event.target.closest("[data-remove]");
   if (removeButton) {
     state.cart.delete(removeButton.dataset.remove);
-    renderCart();
+    updateCart();
     return;
   }
   if (!quantityButton) return;
@@ -156,7 +179,7 @@ document.querySelector("[data-cart-items]").addEventListener("click", (event) =>
   const nextQuantity = (state.cart.get(id) || 0) + Number(quantityButton.dataset.change);
   if (nextQuantity <= 0) state.cart.delete(id);
   else state.cart.set(id, nextQuantity);
-  renderCart();
+  updateCart();
 });
 
 document.querySelectorAll("[data-open-cart]").forEach((button) => button.addEventListener("click", openCart));
@@ -167,34 +190,27 @@ document.addEventListener("keydown", (event) => {
 });
 
 document.querySelector("[data-checkout]").addEventListener("click", () => {
-  const cartItems = [...state.cart.entries()];
-  if (!cartItems.length) return;
-  if (!saveOrderForContact()) return;
-  window.location.href = "contact.html";
+  if (state.cart.size && saveOrder()) window.location.href = "contact.html";
 });
 
-document.querySelectorAll('a[href="contact.html"]').forEach((link) => {
-  link.addEventListener("click", (event) => {
-    if (!saveOrderForContact()) event.preventDefault();
+// Marca en la barra móvil la sección visible
+const navLinks = [...document.querySelectorAll('.mobile-bottom-nav a[href^="#"]')];
+function updateActiveNav() {
+  let current = navLinks[0];
+  navLinks.forEach((link) => {
+    const section = document.querySelector(link.getAttribute("href"));
+    if (section && section.getBoundingClientRect().top <= window.innerHeight * 0.4) current = link;
   });
-});
-
-const menuToggle = document.querySelector(".menu-toggle");
-const primaryNav = document.querySelector(".primary-nav");
-menuToggle.addEventListener("click", () => {
-  const isExpanded = menuToggle.getAttribute("aria-expanded") === "true";
-  menuToggle.setAttribute("aria-expanded", String(!isExpanded));
-  menuToggle.setAttribute("aria-label", isExpanded ? "Abrir menú" : "Cerrar menú");
-  primaryNav.classList.toggle("is-open", !isExpanded);
-});
-primaryNav.querySelectorAll("a").forEach((link) => {
-  link.addEventListener("click", () => {
-    menuToggle.setAttribute("aria-expanded", "false");
-    menuToggle.setAttribute("aria-label", "Abrir menú");
-    primaryNav.classList.remove("is-open");
+  navLinks.forEach((link) => {
+    link.classList.toggle("is-active", link === current);
+    if (link === current) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
   });
-});
+}
+window.addEventListener("scroll", updateActiveNav, { passive: true });
+window.addEventListener("resize", updateActiveNav);
 
 document.querySelector("[data-year]").textContent = String(new Date().getFullYear());
 renderProducts();
 renderCart();
+updateActiveNav();
